@@ -2,13 +2,15 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<title>Wirktechnik Prüfung</title>
+<title>Lichtshow & Wirktechnik Prüfung</title>
 <style>
-  body { font-family: sans-serif; background:#1b1b22; color:#eee; max-width:700px; margin:30px auto; padding:20px; }
-  .card { background:#2a2a35; border-radius:12px; padding:20px; }
+  body { margin:0; background:#101014; color:#eee; font-family:sans-serif; }
+  .wrap { max-width:720px; margin:20px auto; padding:0 16px; }
+  canvas { width:100%; height:auto; border:1px solid #333; border-radius:8px; display:block; }
+  .card { background:#2a2a35; border-radius:12px; padding:20px; margin-top:16px; }
   button { display:block; width:100%; margin:8px 0; padding:12px; font-size:16px; border:none; border-radius:8px; background:#3d3d4f; color:#fff; cursor:pointer; text-align:left; }
   button:hover:not(:disabled) { background:#55557a; }
-  button:disabled { cursor default; }
+  button:disabled { cursor:default; }
   button.right { background:#2e7d32; }
   button.wrong { background:#b71c1c; }
   #feedback { margin-top:12px; padding:12px; border-radius:8px; background:#333344; display:none; }
@@ -18,9 +20,84 @@
 </style>
 </head>
 <body>
-<div class="card" id="app"></div>
+<div class="wrap">
+  <canvas id="c" width="640" height="360"></canvas>
+  <div class="card" id="app"></div>
+</div>
 
 <script>
+/* ===================== LICHTSHOW ===================== */
+const c = document.getElementById('c'), g = c.getContext('2d');
+const W = 640, H = 360, FLOOR = H - 60, LOOP = 24;
+const LED = [];
+for (let x = 60; x < 600; x += 70) LED.push(x);
+const MOV = [90, 230, 410, 550];
+const WASH = [150, 490];
+
+// Platzhalter-Zeiten: hier deine echten Timecodes eintragen
+function phase(t) {
+  if (t < 4) return 'Intro';
+  if (t < 12) return 'Strophe';
+  if (t < 20) return 'Refrain';
+  return 'Outro';
+}
+function hsl(h, s, l) { return `hsl(${h*360}, ${s*100}%, ${l*100}%)`; }
+
+function draw(ms) {
+  const t = (ms / 1000) % LOOP, ph = phase(t);
+  const breath = 0.5 + 0.5 * Math.sin(t * 2 * Math.PI / 4);
+
+  g.filter = 'none'; g.globalAlpha = 1;
+  g.fillStyle = '#040306'; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgb(25,15,10)'; g.fillRect(0, FLOOR, W, H - FLOOR);
+
+  // Washes vorne (weicher Glow)
+  g.filter = 'blur(20px)';
+  WASH.forEach(x => {
+    g.globalAlpha = 0.5;
+    g.fillStyle = ph === 'Refrain' ? hsl(0.93, 0.7, 0.5) : hsl(0.08, 0.7, 0.3 + 0.3 * breath);
+    g.beginPath(); g.arc(x, 280, 120, 0, Math.PI * 2); g.fill();
+  });
+
+  // Moving Heads: langsame Schwenks als Strahlen
+  MOV.forEach((x, k) => {
+    const spread = ph === 'Refrain' ? 180 : 120;
+    const tx = x + Math.sin(t * 0.5 + k) * spread;
+    g.globalAlpha = 0.2;
+    g.fillStyle = ph === 'Refrain' ? hsl(0.93, 0.6, 0.6) : hsl(0.08, 0.6, 0.6);
+    g.beginPath();
+    g.moveTo(x - 4, 20); g.lineTo(x + 4, 20);
+    g.lineTo(tx + 50, FLOOR); g.lineTo(tx - 50, FLOOR);
+    g.closePath(); g.fill();
+  });
+
+  g.filter = 'none'; g.globalAlpha = 1;
+
+  // LED-Bars oben
+  LED.forEach(x => {
+    let col;
+    if (ph === 'Intro') col = hsl(0.07, 0.8, 0.15 + 0.15 * breath);
+    else if (ph === 'Strophe') col = hsl(0.08, 0.7, 0.3 + 0.3 * breath);
+    else if (ph === 'Refrain') col = hsl(0.93, 0.5, 0.5 + 0.3 * breath);
+    else col = hsl(0.08, 0.6, 0.2);
+    g.fillStyle = col; g.fillRect(x, 12, 50, 10);
+  });
+
+  // Moving-Head-Köpfe
+  MOV.forEach(x => {
+    g.fillStyle = ph === 'Refrain' ? hsl(0.93, 0.6, 0.6) : hsl(0.08, 0.6, 0.6);
+    g.beginPath(); g.arc(x, 20, 6, 0, Math.PI * 2); g.fill();
+  });
+
+  // Phasen-Anzeige
+  g.fillStyle = '#fff'; g.font = '14px sans-serif';
+  g.fillText(`${ph}  ${t.toFixed(1)}s`, 10, 45);
+
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ===================== QUIZ ===================== */
 const POOL = [
   { q: "Welche Warenart entsteht auf einer Kulierwirkmaschine?",
     o: ["Kulierware", "Kettenware", "Webware", "Vliesstoff"], a: 0,
@@ -94,7 +171,8 @@ const POOL = [
 ];
 
 const N = 20;
-let quiz = [], i = 0, score = 0, wrong = [];
+let quiz = [], qi = 0, score = 0, wrong = [];
+const app = document.getElementById('app');
 
 function shuffle(a) {
   for (let k = a.length - 1; k > 0; k--) {
@@ -104,25 +182,25 @@ function shuffle(a) {
   return a;
 }
 
-function start() {
+function startQuiz() {
   quiz = shuffle([...POOL]).slice(0, N).map(item => ({
     q: item.q,
     e: item.e,
     opts: shuffle(item.o.map((t, idx) => ({ t, ok: idx === item.a })))
   }));
-  i = 0; score = 0; wrong = [];
-  show();
+  qi = 0; score = 0; wrong = [];
+  showQ();
 }
 
-function show() {
-  const item = quiz[i];
-  document.getElementById('app').innerHTML =
-    `<div class="bar"><div style="width:${i / N * 100}%"></div></div>
-     <p>Frage ${i + 1} von ${N}</p>
+function showQ() {
+  const item = quiz[qi];
+  app.innerHTML =
+    `<div class="bar"><div style="width:${qi / N * 100}%"></div></div>
+     <p>Frage ${qi + 1} von ${N}</p>
      <h3>${item.q}</h3>
      <div id="opts"></div>
      <div id="feedback"></div>
-     <button class="next" id="nextBtn" onclick="next()">Weiter</button>`;
+     <button class="next" id="nextBtn" onclick="nextQ()">Weiter</button>`;
   const box = document.getElementById('opts');
   item.opts.forEach((o, k) => {
     const b = document.createElement('button');
@@ -133,7 +211,7 @@ function show() {
 }
 
 function answer(k, btn) {
-  const item = quiz[i];
+  const item = quiz[qi];
   const buttons = document.querySelectorAll('#opts button');
   buttons.forEach(b => b.disabled = true);
   const correctIdx = item.opts.findIndex(o => o.ok);
@@ -150,15 +228,15 @@ function answer(k, btn) {
   fb.textContent = (item.opts[k].ok ? 'Richtig! ' : 'Falsch. ') + item.e;
   const nb = document.getElementById('nextBtn');
   nb.style.display = 'block';
-  nb.textContent = i + 1 < N ? 'Weiter' : 'Auswertung anzeigen';
+  nb.textContent = qi + 1 < N ? 'Weiter' : 'Auswertung anzeigen';
 }
 
-function next() {
-  i++;
-  if (i < N) show(); else result();
+function nextQ() {
+  qi++;
+  if (qi < N) showQ(); else showResult();
 }
 
-function result() {
+function showResult() {
   const p = Math.round(score / N * 100);
   const note = p >= 90 ? 'Sehr gut (1)' : p >= 75 ? 'Gut (2)' : p >= 60 ? 'Befriedigend (3)' : p >= 50 ? 'Genügend (4)' : 'Nicht genügend (5)';
   let html = `<h2>Auswertung</h2>
@@ -170,12 +248,12 @@ function result() {
   } else {
     html += '<p>Alles richtig!</p>';
   }
-  html += '<button onclick="start()">Neue Prüfung starten</button>';
-  document.getElementById('app').innerHTML = html;
+  html += '<button onclick="startQuiz()">Neue Prüfung starten</button>';
+  app.innerHTML = html;
 }
 
-document.getElementById('app').innerHTML =
-  '<h2>Wirktechnik Prüfung</h2><p>20 zufällige Fragen, danach Auswertung mit Note.</p><button onclick="start()">Starten</button>';
+app.innerHTML =
+  '<h2>Wirktechnik Prüfung</h2><p>20 zufällige Fragen, danach Auswertung mit Note.</p><button onclick="startQuiz()">Starten</button>';
 </script>
 </body>
 </html>
