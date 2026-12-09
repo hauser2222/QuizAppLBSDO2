@@ -12,9 +12,10 @@
   button { font-size:1em; padding:10px 16px; border:none; border-radius:10px; background:#2e7d5b; color:#fff; cursor:pointer; margin:6px 6px 6px 0; }
   button:hover { filter:brightness(1.08); }
   button.sek { background:#8a9a91; }
+  button.gefahr { background:#b03030; }
   button:disabled { opacity:.4; cursor:default; }
   input[type=text], input[type=password], textarea { width:100%; box-sizing:border-box; font-size:1em; padding:10px; border:2px solid #cfd8d3; border-radius:10px; margin-bottom:12px; }
-  textarea { min-height:100px; }
+  textarea { min-height:160px; }
   .fehler { color:#b03030; min-height:1.2em; margin-bottom:8px; }
   .themen { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:16px 0; }
   .thema { border:2px solid #cfd8d3; border-radius:12px; padding:14px; cursor:pointer; background:#fafdfb; text-align:left; color:#1d2b24; }
@@ -29,6 +30,11 @@
   .tipp { background:#fff8e1; border:1px solid #f0c75e; }
   .ende { text-align:center; padding:20px 0; display:none; }
   .ende.aktiv { display:block; }
+  .note { font-size:2.2em; font-weight:700; color:#2e7d5b; margin:8px 0; }
+  table { width:100%; border-collapse:collapse; margin-top:12px; }
+  th, td { text-align:left; padding:8px; border-bottom:1px solid #e1e8e4; }
+  th { color:#2e7d5b; }
+  .klein { font-size:.9em; color:#555; }
   .leiste { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; }
   .view { display:none; }
   .view.aktiv { display:block; }
@@ -48,17 +54,34 @@
   <button id="btnLogin">Anmelden</button>
 </div>
 
+<!-- NAME -->
+<div class="box view" id="name">
+  <h1>Wirktechnik Quiz</h1>
+  <h2>Wer lernt gerade?</h2>
+  <label>Name</label>
+  <input type="text" id="nameInput" maxlength="30" placeholder="Dein Name">
+  <div class="fehler" id="nameFehler"></div>
+  <button id="btnNameSpeichern">Weiter</button>
+  <button class="sek" id="btnNameZurueck">← Zurück</button>
+</div>
+
 <!-- AUSWAHL -->
 <div class="box view" id="menu">
   <div class="leiste">
     <h1>Wirktechnik Quiz</h1>
     <button class="sek" id="btnAbmelden">Abmelden</button>
   </div>
+  <p id="angemeldetAls" class="klein"></p>
   <p>Wähle ein Thema aus oder spiele alle Fragen durch.</p>
   <div class="themen" id="themenListe"></div>
   <div class="leiste">
     <button id="btnAlle">Alle Fragen</button>
     <button class="sek" id="btnFehler">Nur Fehler wiederholen</button>
+  </div>
+  <div class="leiste">
+    <button class="sek" id="btnBestenliste">Bestenliste</button>
+    <button class="sek" id="btnNotizen">Meine Notizen</button>
+    <button class="sek" id="btnNameAendern">Name ändern</button>
   </div>
 </div>
 
@@ -70,7 +93,7 @@
     <span id="punkte"></span>
   </div>
   <div class="frage" id="frage"></div>
-  <textarea id="antwort" placeholder="Antwort hier eintippen ..."></textarea>
+  <textarea id="antwort" placeholder="Antwort hier eintippen ..." style="min-height:100px"></textarea>
   <div>
     <button id="btnPruefen">Prüfen</button>
     <button class="sek" id="btnTipp">Tipp</button>
@@ -80,19 +103,42 @@
   <div class="ende" id="ende"></div>
 </div>
 
+<!-- BESTENLISTE -->
+<div class="box view" id="bestenliste">
+  <div class="leiste">
+    <h1>Bestenliste</h1>
+    <button class="sek" id="btnBestenZurueck">← Zurück</button>
+  </div>
+  <p class="klein">Pro Person wird das beste Ergebnis gezeigt. Sortiert nach Prozent, weil die Themen unterschiedlich viele Fragen haben.</p>
+  <div id="bestenTabelle"></div>
+  <button class="sek gefahr" id="btnBestenLoeschen">Bestenliste löschen</button>
+</div>
+
+<!-- NOTIZEN -->
+<div class="box view" id="notizen">
+  <div class="leiste">
+    <h1>Meine Notizen</h1>
+    <button class="sek" id="btnNotizZurueck">← Zurück</button>
+  </div>
+  <p class="klein" id="notizName"></p>
+  <textarea id="notizText" placeholder="Was willst du dir merken? Zum Beispiel: Nadelteilung immer mit 25,4 mm rechnen."></textarea>
+  <button id="btnNotizSpeichern">Speichern</button>
+  <span class="klein" id="notizStatus"></span>
+</div>
+
 <script>
 // ---------- Login ----------
 const LOGIN_BENUTZER = "LBSDO2";
 const LOGIN_PASSWORT = "4321";
 
-// ---------- Themen (Bereiche der Fragenliste, 0-basiert) ----------
+// ---------- Themen (laut Wiederholungsfragen-PDF, 0-basiert) ----------
 const THEMEN = [
   { name: "Verfahren & Grundbegriffe", von: 0,  bis: 9  },
   { name: "Nadelteilung & Berechnung", von: 10, bis: 19 },
-  { name: "Maschinen",                 von: 20, bis: 36 },
-  { name: "Legebarren & Musterung",    von: 37, bis: 44 },
-  { name: "Maschen & Warenarten",      von: 45, bis: 56 },
-  { name: "Bindungselemente",          von: 57, bis: 66 }
+  { name: "Maschinen",                 von: 20, bis: 35 },
+  { name: "Legebarren & Musterung",    von: 36, bis: 43 },
+  { name: "Maschen & Warenarten",      von: 44, bis: 55 },
+  { name: "Bindungselemente",          von: 56, bis: 65 }
 ];
 
 // ---------- Fragen ----------
@@ -173,13 +219,19 @@ let punkte = 0;
 let aktuellerIndex = null;
 let geprüft = false;
 let aktuellesThema = "";
+let auswahlAktuell = null;
 let falsch = JSON.parse(localStorage.getItem("wirk_falsch") || "[]");
 
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 function zeige(id) {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("aktiv"));
   $(id).classList.add("aktiv");
+}
+
+function aktuellerName() {
+  return localStorage.getItem("wirk_name") || "";
 }
 
 // ---------- Login ----------
@@ -190,7 +242,7 @@ function anmelden() {
     sessionStorage.setItem("eingeloggt", "1");
     $("loginFehler").textContent = "";
     $("passwort").value = "";
-    zeigeMenu();
+    if (aktuellerName()) zeigeMenu(); else zeigeName();
   } else {
     $("loginFehler").textContent = "Benutzername oder Passwort falsch.";
   }
@@ -201,15 +253,33 @@ function abmelden() {
   zeige("login");
 }
 
+// ---------- Name ----------
+function zeigeName() {
+  $("nameInput").value = aktuellerName();
+  $("nameFehler").textContent = "";
+  zeige("name");
+}
+
+function speichereName() {
+  const n = $("nameInput").value.trim();
+  if (!n) {
+    $("nameFehler").textContent = "Bitte einen Namen eingeben.";
+    return;
+  }
+  localStorage.setItem("wirk_name", n);
+  zeigeMenu();
+}
+
 // ---------- Menü ----------
 function zeigeMenu() {
+  $("angemeldetAls").textContent = "Lernt gerade: " + aktuellerName();
   const liste = $("themenListe");
   liste.innerHTML = "";
   THEMEN.forEach((t, i) => {
     const anzahl = t.bis - t.von + 1;
     const btn = document.createElement("button");
     btn.className = "thema";
-    btn.innerHTML = "<b>" + t.name + "</b><small>" + anzahl + " Fragen</small>";
+    btn.innerHTML = "<b>" + esc(t.name) + "</b><small>" + anzahl + " Fragen</small>";
     btn.onclick = () => starteQuiz(i);
     liste.appendChild(btn);
   });
@@ -218,9 +288,88 @@ function zeigeMenu() {
   zeige("menu");
 }
 
+// ---------- Noten ----------
+function notenFuer(prozent) {
+  if (prozent >= 90) return "1 (Sehr gut)";
+  if (prozent >= 75) return "2 (Gut)";
+  if (prozent >= 60) return "3 (Befriedigend)";
+  if (prozent >= 50) return "4 (Genügend)";
+  return "5 (Nicht genügend)";
+}
+
+// ---------- Ergebnisse ----------
+function ergebnisse() {
+  return JSON.parse(localStorage.getItem("wirk_ergebnisse") || "[]");
+}
+
+function speichereErgebnis() {
+  const gesamt = reihenfolge.length;
+  const prozent = gesamt > 0 ? Math.round(punkte / gesamt * 100) : 0;
+  const liste = ergebnisse();
+  liste.push({
+    name: aktuellerName(),
+    thema: aktuellesThema,
+    punkte: punkte,
+    gesamt: gesamt,
+    prozent: prozent,
+    note: notenFuer(prozent),
+    datum: new Date().toLocaleDateString("de-AT")
+  });
+  localStorage.setItem("wirk_ergebnisse", JSON.stringify(liste));
+  return { prozent, note: notenFuer(prozent), gesamt };
+}
+
+// ---------- Bestenliste ----------
+function zeigeBestenliste() {
+  const alle = ergebnisse();
+  const beste = {};
+  alle.forEach(e => {
+    const alt = beste[e.name];
+    if (!alt || e.prozent > alt.prozent || (e.prozent === alt.prozent && e.punkte > alt.punkte)) {
+      beste[e.name] = e;
+    }
+  });
+  const zeilen = Object.values(beste)
+    .sort((a, b) => b.prozent - a.prozent || b.punkte - a.punkte);
+
+  let html;
+  if (zeilen.length === 0) {
+    html = "<p>Noch keine Ergebnisse gespeichert.</p>";
+  } else {
+    html = "<table><tr><th>Platz</th><th>Name</th><th>Punkte</th><th>Prozent</th><th>Note</th><th>Thema</th><th>Datum</th></tr>";
+    zeilen.forEach((e, i) => {
+      html += "<tr><td>" + (i + 1) + "</td><td>" + esc(e.name) + "</td><td>" + e.punkte + " von " + e.gesamt +
+        "</td><td>" + e.prozent + " %</td><td>" + esc(e.note) + "</td><td>" + esc(e.thema) +
+        "</td><td>" + esc(e.datum) + "</td></tr>";
+    });
+    html += "</table>";
+  }
+  $("bestenTabelle").innerHTML = html;
+  zeige("bestenliste");
+}
+
+// ---------- Notizen ----------
+function zeigeNotizen() {
+  const name = aktuellerName();
+  const alle = JSON.parse(localStorage.getItem("wirk_notizen") || "{}");
+  $("notizName").textContent = "Notizen von: " + name;
+  $("notizText").value = alle[name] || "";
+  $("notizStatus").textContent = "";
+  zeige("notizen");
+}
+
+function speichereNotiz() {
+  const name = aktuellerName();
+  const alle = JSON.parse(localStorage.getItem("wirk_notizen") || "{}");
+  alle[name] = $("notizText").value;
+  localStorage.setItem("wirk_notizen", JSON.stringify(alle));
+  $("notizStatus").textContent = "Gespeichert.";
+}
+
 // ---------- Quiz ----------
 function starteQuiz(auswahl) {
   // auswahl: Zahl = Thema, "alle" oder "fehler"
+  auswahlAktuell = auswahl;
   let idx = [];
   if (auswahl === "alle") {
     aktuellesThema = "Alle Fragen";
@@ -262,15 +411,23 @@ function zeigeFrage() {
   }
 
   if (pos >= reihenfolge.length) {
+    const erg = speichereErgebnis();
     $("frage").textContent = "";
     $("antwort").style.display = "none";
     ["btnPruefen","btnTipp","btnWeiter"].forEach(b => $(b).disabled = true);
-    $("ende").innerHTML = "<h2>Fertig!</h2><p>Ergebnis: <b>" + punkte + " von " + reihenfolge.length + "</b> richtig.</p>" +
-      "<button id='btnNochmal'>Nochmal dieses Thema</button> <button class='sek' id='btnZurueck2'>Zur Auswahl</button>";
+    $("ende").innerHTML =
+      "<h2>Fertig, " + esc(aktuellerName()) + "!</h2>" +
+      "<p>Ergebnis: <b>" + punkte + " von " + erg.gesamt + "</b> richtig (" + erg.prozent + " %).</p>" +
+      "<div class='note'>" + esc(erg.note) + "</div>" +
+      "<p class='klein'>Das Ergebnis wurde in der Bestenliste gespeichert.</p>" +
+      "<button id='btnNochmal'>Nochmal dieses Thema</button> " +
+      "<button class='sek' id='btnBestenAusEnde'>Bestenliste</button> " +
+      "<button class='sek' id='btnZurueck2'>← Zur Auswahl</button>";
     $("ende").classList.add("aktiv");
     $("zaehler").textContent = aktuellesThema;
     $("punkte").textContent = "";
-    $("btnNochmal").onclick = () => starteQuiz(aktuellesThemaIndex());
+    $("btnNochmal").onclick = () => starteQuiz(auswahlAktuell);
+    $("btnBestenAusEnde").onclick = zeigeBestenliste;
     $("btnZurueck2").onclick = zeigeMenu;
     return;
   }
@@ -280,11 +437,6 @@ function zeigeFrage() {
   $("zaehler").textContent = aktuellesThema + " · Frage " + (pos + 1) + " von " + reihenfolge.length;
   $("punkte").textContent = "Punkte: " + punkte;
   $("antwort").focus();
-}
-
-function aktuellesThemaIndex() {
-  const i = THEMEN.findIndex(t => t.name === aktuellesThema);
-  return i >= 0 ? i : "alle";
 }
 
 function normal(s) {
@@ -313,8 +465,8 @@ function prüfen() {
   fb.className = "feedback " + (gut ? "gut" : "schlecht");
   fb.innerHTML =
     "<b>" + (gut ? "Richtig!" : "Noch nicht ganz.") + "</b>" +
-    "<div style='margin-top:8px'><b>Musterlösung:</b> " + eintrag[1] + "</div>" +
-    (fehlend.length && !gut ? "<div>Fehlende Stichwörter: " + fehlend.join(", ") + "</div>" : "") +
+    "<div style='margin-top:8px'><b>Musterlösung:</b> " + esc(eintrag[1]) + "</div>" +
+    (fehlend.length && !gut ? "<div>Fehlende Stichwörter: " + esc(fehlend.join(", ")) + "</div>" : "") +
     "<div style='margin-top:8px'><button class='sek' id='btnHatteRecht'>Ich hatte trotzdem recht</button></div>";
   fb.style.display = "block";
   $("btnHatteRecht").onclick = () => {
@@ -340,7 +492,7 @@ function tipp() {
   const wörter = DATEN[aktuellerIndex][1].split(" ");
   const fb = $("feedback");
   fb.className = "feedback tipp";
-  fb.innerHTML = "<b>Tipp:</b> " + wörter.slice(0, 3).join(" ") + " ...";
+  fb.innerHTML = "<b>Tipp:</b> " + esc(wörter.slice(0, 3).join(" ")) + " ...";
   fb.style.display = "block";
 }
 
@@ -353,10 +505,29 @@ function weiter() {
 $("btnLogin").onclick = anmelden;
 $("passwort").addEventListener("keydown", e => { if (e.key === "Enter") anmelden(); });
 $("benutzer").addEventListener("keydown", e => { if (e.key === "Enter") $("passwort").focus(); });
+
+$("btnNameSpeichern").onclick = speichereName;
+$("nameInput").addEventListener("keydown", e => { if (e.key === "Enter") speichereName(); });
+$("btnNameZurueck").onclick = () => aktuellerName() ? zeigeMenu() : abmelden();
+
 $("btnAbmelden").onclick = abmelden;
+$("btnNameAendern").onclick = zeigeName;
 $("btnAlle").onclick = () => starteQuiz("alle");
 $("btnFehler").onclick = () => starteQuiz("fehler");
+$("btnBestenliste").onclick = zeigeBestenliste;
+$("btnNotizen").onclick = zeigeNotizen;
+
 $("btnZurueck").onclick = zeigeMenu;
+$("btnBestenZurueck").onclick = zeigeMenu;
+$("btnNotizZurueck").onclick = zeigeMenu;
+$("btnNotizSpeichern").onclick = speichereNotiz;
+$("btnBestenLoeschen").onclick = () => {
+  if (confirm("Alle Ergebnisse dieser Bestenliste löschen?")) {
+    localStorage.removeItem("wirk_ergebnisse");
+    zeigeBestenliste();
+  }
+};
+
 $("btnPruefen").onclick = prüfen;
 $("btnTipp").onclick = tipp;
 $("btnWeiter").onclick = weiter;
@@ -370,7 +541,7 @@ $("antwort").addEventListener("keydown", e => {
 
 // Login bleibt im Tab erhalten, bis "Abmelden" gedrückt wird
 if (sessionStorage.getItem("eingeloggt") === "1") {
-  zeigeMenu();
+  if (aktuellerName()) zeigeMenu(); else zeigeName();
 } else {
   zeige("login");
 }
