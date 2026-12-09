@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wirktechnik Quiz</title>
+<style>
+  body { font-family: system-ui, sans-serif; background:#f3f6f4; margin:0; padding:20px; color:#1d2b24; }
+  .box { max-width:760px; margin:30px auto; background:#fff; border-radius:14px; padding:28px; box-shadow:0 2px 10px rgba(0,0,0,.08); }
+  h1 { margin-top:0; font-size:1.6em; color:#2e7d5b; }
+  h2 { font-size:1.2em; color:#2e7d5b; }
+  button { font-size:1em; padding:10px 16px; border:none; border-radius:10px; background:#2e7d5b; color:#fff; cursor:pointer; margin:6px 6px 6px 0; }
+  button:hover { filter:brightness(1.08); }
+  button.sek { background:#8a9a91; }
+  button:disabled { opacity:.4; cursor:default; }
+  input[type=text], input[type=password], textarea { width:100%; box-sizing:border-box; font-size:1em; padding:10px; border:2px solid #cfd8d3; border-radius:10px; margin-bottom:12px; }
+  textarea { min-height:100px; }
+  .fehler { color:#b03030; min-height:1.2em; margin-bottom:8px; }
+  .themen { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:12px; margin:16px 0; }
+  .thema { border:2px solid #cfd8d3; border-radius:12px; padding:14px; cursor:pointer; background:#fafdfb; text-align:left; color:#1d2b24; }
+  .thema:hover { border-color:#2e7d5b; }
+  .thema b { display:block; margin-bottom:4px; }
+  .thema small { color:#555; }
+  .kopf { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; font-size:.92em; color:#555; margin-bottom:10px; }
+  .frage { font-size:1.15em; font-weight:600; line-height:1.4; min-height:60px; }
+  .feedback { margin-top:14px; padding:14px; border-radius:10px; display:none; line-height:1.4; }
+  .gut { background:#e3f5ea; border:1px solid #7cc79b; }
+  .schlecht { background:#fdeaea; border:1px solid #e38b8b; }
+  .tipp { background:#fff8e1; border:1px solid #f0c75e; }
+  .ende { text-align:center; padding:20px 0; display:none; }
+  .ende.aktiv { display:block; }
+  .leiste { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; }
+  .view { display:none; }
+  .view.aktiv { display:block; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div class="box view aktiv" id="login">
+  <h1>Wirktechnik Quiz</h1>
+  <h2>Anmelden</h2>
+  <label>Benutzername</label>
+  <input type="text" id="benutzer" autocomplete="username">
+  <label>Passwort</label>
+  <input type="password" id="passwort" autocomplete="current-password">
+  <div class="fehler" id="loginFehler"></div>
+  <button id="btnLogin">Anmelden</button>
+</div>
+
+<!-- AUSWAHL -->
+<div class="box view" id="menu">
+  <div class="leiste">
+    <h1>Wirktechnik Quiz</h1>
+    <button class="sek" id="btnAbmelden">Abmelden</button>
+  </div>
+  <p>Wähle ein Thema aus oder spiele alle Fragen durch.</p>
+  <div class="themen" id="themenListe"></div>
+  <div class="leiste">
+    <button id="btnAlle">Alle Fragen</button>
+    <button class="sek" id="btnFehler">Nur Fehler wiederholen</button>
+  </div>
+</div>
+
+<!-- QUIZ -->
+<div class="box view" id="quiz">
+  <div class="kopf">
+    <button class="sek" id="btnZurueck">← Zur Auswahl</button>
+    <span id="zaehler"></span>
+    <span id="punkte"></span>
+  </div>
+  <div class="frage" id="frage"></div>
+  <textarea id="antwort" placeholder="Antwort hier eintippen ..."></textarea>
+  <div>
+    <button id="btnPruefen">Prüfen</button>
+    <button class="sek" id="btnTipp">Tipp</button>
+    <button class="sek" id="btnWeiter" disabled>Weiter</button>
+  </div>
+  <div class="feedback" id="feedback"></div>
+  <div class="ende" id="ende"></div>
+</div>
+
+<script>
+// ---------- Login ----------
+const LOGIN_BENUTZER = "LBSDO2";
+const LOGIN_PASSWORT = "4321";
+
+// ---------- Themen (Bereiche der Fragenliste, 0-basiert) ----------
+const THEMEN = [
+  { name: "Verfahren & Grundbegriffe", von: 0,  bis: 9  },
+  { name: "Nadelteilung & Berechnung", von: 10, bis: 19 },
+  { name: "Maschinen",                 von: 20, bis: 36 },
+  { name: "Legebarren & Musterung",    von: 37, bis: 44 },
+  { name: "Maschen & Warenarten",      von: 45, bis: 56 },
+  { name: "Bindungselemente",          von: 57, bis: 66 }
+];
+
+// ---------- Fragen ----------
+// Format: [Frage, Musterlösung, Stichwörter getrennt durch |]
+const DATEN = [
+["Was versteht man unter dem Begriff Wirken?","Nadeln sind in einer Schiene befestigt und können nur gemeinsam bewegt werden; so entsteht eine Fläche aus Maschen.","schiene|gemeinsam|masche|fläche"],
+["Welche zwei grundlegenden Arten von Wirkwaren gibt es?","Kulierwirkwaren und Kettenwirkwaren.","kulier|kette"],
+["In welcher Richtung verlaufen die Fäden beim Kulierwirken und beim Kettenwirken?","Kulierwirken: Querrichtung. Kettenwirken: Längsrichtung.","quer|längs"],
+["Wie unterscheidet sich die Maschenbildung zeitlich bei Kulier- und Kettenwirken?","Beim Kulieren entstehen die Schlaufen nacheinander, beim Kettenwirken alle Maschen einer Reihe gleichzeitig.","nacheinander|gleichzeitig"],
+["Wodurch werden die Maschen beim Kettenwirken seitlich verbunden?","Durch den Legeschienenversatz.","versatz|legeschien"],
+["Viele Fäden laufen in Längsrichtung, jede Nadel hat ihren eigenen Faden. Welches Verfahren?","Kettenwirken, denn bei Längsfäden mit eigenem Faden pro Nadel handelt es sich um Kettenwirken.","kettenwirk|längs|eigen"],
+["Warum reicht gemeinsame Nadelbewegung allein nicht, um Kulier- von Kettenwirken zu unterscheiden?","Bei beiden Verfahren bewegen sich die Nadeln gemeinsam. Entscheidend sind Fadenrichtung und Maschenbildung (quer und nacheinander beim Kulieren, längs und gleichzeitig beim Kettenwirken).","fadenrichtung|richtung|quer|längs|nacheinander|gleichzeitig"],
+["Warum bietet gleichzeitige Maschenbildung beim Kettenwirken einen zeitlichen Vorteil?","Alle Maschen einer Reihe entstehen zugleich, das zeitraubende Kulieren entfällt, dadurch ist die Produktion schneller.","gleichzeitig|zeit|schneller|kulieren"],
+["Du sollst eine Kettenwirkware von einer Strickware unterscheiden. Welche Warenseite betrachtest du?","Die linke Warenseite, denn sie unterscheidet sich deutlich von einer Strickware.","linke|links|seite"],
+["Ein Lehrling sagt, beim Kettenwirken reiche ein einziger Faden für eine ganze Maschenreihe. Richtig?","Nein. Jede Nadel hat ihren eigenen Faden, also viele Längsfäden, die durch den Legeschienenversatz seitlich verbunden werden.","nein|jede nadel|eigen|nadel"],
+["Was versteht man unter der Nadelteilung einer Wirkmaschine?","Die Entfernung der Mitten zweier benachbarter Nadeln in derselben Nadelreihe.","entfernung|abstand|mitte|benachbart"],
+["In welcher Maßeinheit wird die Nadelteilung angegeben?","In Millimetern (mm).","mm|millimeter"],
+["Wie groß sind das sächsische und das englische Zoll in Millimetern?","Sächsisches Zoll = 23,6 mm, englisches Zoll = 25,4 mm.","23,6|25,4"],
+["Welche Bezugslängen werden beim Kettenwirkautomaten, bei der Raschelmaschine und bei der Häkelgalonmaschine verwendet?","Kettenwirkautomat 1 inch, Raschel 2 inch, Häkelgalonmaschine 1 cm.","inch|cm"],
+["Mit welcher Formel wird die Nadelteilung berechnet?","t = Bezugslänge in mm / Feinheit (Nadelzahl pro Bezugslänge), mit 25,4 mm für 1 inch.","25,4|bezugslänge|feinheit|nadelzahl|/"],
+["Ein Kettenwirkautomat hat 28 Nadeln pro englischem Zoll. Nadelteilung?","t = 25,4 / 28 = 0,907 mm","0,907|0.907"],
+["Ein Kettenwirkautomat hat 20 Nadeln pro englischem Zoll. Nadelteilung?","t = 25,4 / 20 = 1,270 mm","1,270|1.270|1,27|1.27"],
+["Zwei Kettenwirkautomaten haben bei gleicher Bezugslänge 20 bzw. 28 Nadeln. Welche hat die kleinere Teilung?","Die Maschine mit 28 Nadeln, denn mehr Nadeln auf gleicher Länge ergeben eine kleinere Teilung.","28|kleiner"],
+["Eine Raschelmaschine hat 40 Nadeln auf zwei englischen Zoll. Nadelteilung?","Bezugslänge 2 inch = 50,8 mm, t = 50,8 / 40 = 1,270 mm","1,270|1.270|1,27|1.27"],
+["Warum müssen bei einem Vergleich von Feinheitsangaben die Bezugslängen berücksichtigt werden?","Weil Raschel (2 inch) und Kettenwirkautomat (1 inch) unterschiedliche Bezugslängen haben, die Angaben sind sonst nicht vergleichbar.","bezugslänge|vergleich|unterschied|umrechn"],
+["Welche vier Bauarten von Kettenwirkmaschinen gibt es bei geradliniger Nadelanordnung?","Kettenwirkautomaten, Raschelmaschinen, Häkelgalonmaschinen und Nähwirkmaschinen.","kettenwirkautomat|raschel|häkelgalon|nähwirk"],
+["Welche dieser Maschinen können Rechts-Links- und Rechts-Rechts-Waren herstellen?","Kettenwirkautomaten und Raschelmaschinen.","kettenwirkautomat|raschel"],
+["Wovon hängt die Warenbreite beim Kettenwirkautomaten ab?","Von der Fadenanzahl.","faden"],
+["Welche Nadelarten werden bei Raschelmaschinen eingesetzt?","Zungen- oder Schiebernadeln.","zungen|schieber"],
+["Nenne fünf typische Einsatzbereiche von Raschelmaschinen.","Gardinen, Spitzen, Gummi, Teppich, Dekoration, Geotextilien, Verpackungsraschel.","gardin|spitz|gummi|teppich|dekor|geotextil|verpack"],
+["Was ist ein Distanz-Gewirk und wodurch sind die Warenflächen verbunden?","Zwei Warenflächen mit großem Abstand zwischen den Nadelreihen, verbunden nur durch gerade Polfäden.","polfaden|polfäden|zwei|abstand"],
+["Welche Waren werden auf Häkelgalonmaschinen hergestellt und welche Grundbindung wird verwendet?","Bänder (Galonbänder), Grundbindung Franse.","band|franse"],
+["Was ist die grundlegende Aufgabe der Nähwirktechnik und wie ist sie bekannt?","Vorhandene textile Flächen verfestigen oder mehrere Schichten zusammennähen; bekannt als Malimo-Technik.","malimo|verfestig|vlies|schicht|zusammen"],
+["Ein Betrieb wechselt von endlosen Chemiefäden auf Stapelgarne. Wie muss die Tourenzahl angepasst werden?","Stapelgarne verlangen 300 bis 700 T/min, endlose Chemiefäden benötigen 3300 T/min und mehr. Die Tourenzahl muss also deutlich gesenkt werden.","300|700|tour|t/min"],
+["Die Kanten einer Kettenwirkware sind nicht sauber. Für welchen Bereich eignet sie sich?","Für die Konfektion.","konfektion"],
+["Ein Unternehmen will Gardinen, Spitzen und Geotextilien herstellen. Welche Maschinenbauart?","Raschelmaschine (Einzweckraschel), denn sie wird für genau diese Produkte eingesetzt.","raschel|gardin|spitz|geotextil"],
+["Für ein Distanz-Gewirk sollen zwei entfernte Warenflächen entstehen. Welche maschinelle Voraussetzung?","Zwei Nadelreihen, deren Abstand vergrößert werden kann (Spezialmaschine).","abstand|zwei|nadelreihe|distanz"],
+["Bei der Häkelgalonmaschine werden Maschenstäbchen in Franse hergestellt. Wie werden sie zu einem Band verbunden?","Durch Schuss- und Teilschusslegungen, die von Fadenführern eingelegt werden.","schuss|teilschuss|fadenführer"],
+["Ein Betrieb will ein vorhandenes Faservlies verfestigen. Welches Verfahren und warum?","Nähwirktechnik (Malimo), denn sie verfestigt bereits vorhandene textile Flächen.","nähwirk|malimo|verfestig|vlies"],
+["Oberstoff, Vlies und Unterstoff sollen verbunden werden. Welche Technik?","Nähwirktechnik (Malimo), denn mehrere Schichten werden zusammengenäht.","nähwirk|malimo|zusammen"],
+["Ein Unternehmen will auch Kunststoff- und Metallfolien verarbeiten. Welche Technik?","Nähwirktechnik (Malimo), denn sie kann auch nicht textile Elemente wie Folien verarbeiten.","nähwirk|malimo"],
+["Wie viele Legeschienen gibt es häufig bei Kettenwirkautomaten und bei Raschelmaschinen?","Kettenwirkautomaten meist 2 bis 5, Raschelmaschinen 4 bis 78.","5|78"],
+["Von welcher Seite der Wirkmaschine erfolgt die Nummerierung der Legebarren?","Von der Bedienerseite.","bediener"],
+["Welche drei Arten von Legebarren nennen die Unterlagen?","Grundlegebarren, Musterlegebarren und Jacquardlegebarren.","grund|muster|jacquard"],
+["Wie sind die sechs Legebarren der RL-Raschelmaschine aufgeteilt?","2 Grundlegebarren und 4 Musterlegebarren.","grund|muster"],
+["Warum ermöglicht die unabhängige Steuerung mehrerer Legeschienen unterschiedliche Bindungen?","Jede Legeschiene kann unabhängig von den anderen Fäden legen, so entstehen verschiedene Bindungen.","unabhängig|eigen|verschieden|bindung"],
+["Eine Raschelmaschine bekommt mehr Legeschienen. Auswirkung auf Musterung und Tourenzahl?","Mehr Musterungsmöglichkeiten, aber die Tourenzahl der Maschine sinkt.","muster|tour"],
+["Zwei Mitarbeiter beginnen die Nummerierung von unterschiedlichen Seiten. Wie korrekt?","Die Nummerierung erfolgt immer von der Bedienerseite aus, der eine hat also auf der falschen Seite begonnen.","bediener"],
+["Ein Betrieb braucht viele Musterungsmöglichkeiten. Kettenwirkautomat oder Raschelmaschine?","Raschelmaschine, denn sie hat bis zu 78 unabhängig steuerbare Legeschienen (große Mustermöglichkeit). Der Kettenwirkautomat hat meist 2 bis 5.","raschel|legeschien|muster"],
+["Aus welchen Bestandteilen besteht eine Masche?","Kopf, zwei Schenkel und zwei Füße.","kopf|schenkel|fuß|füße"],
+["Woran erkennt man an den Bindungsstellen eine rechte bzw. linke Masche?","Rechte Masche: Füße unten, Schenkel oben. Linke Masche: Füße oben, Schenkel unten.","fuß|füße|oben|unten"],
+["Was ist der Unterschied zwischen offener und geschlossener Masche?","Bei geschlossenen Maschen kreuzen sich die Füße, bei offenen Maschen nicht.","kreuz"],
+["Was versteht man unter Maschenreihe und Maschenstäbchen?","Maschenreihe: nebeneinanderliegende Maschen (Querrichtung). Maschenstäbchen: übereinanderliegende Maschen (Längsrichtung).","nebeneinander|übereinander|quer|längs"],
+["Welche Bestandteile der Ware heißen Nadelmaschen und welche Platinenmaschen?","Nadelmaschen bilden Kopf und Schenkel. Platinenmaschen sind die Fußverbindungen zweier benachbarter Maschen.","platine|kopf|schenkel|fuß"],
+["Wie unterscheiden sich RL- und RR-Ware in ihren Warenseiten?","RL: eine Seite nur rechte, die andere nur linke Maschen. RR: beide Seiten nur rechte Maschen.","eine seite|beide|rechte|linke"],
+["Zeichne eine Masche und beschrifte Kopf, Schenkel und Füße.","Kopf (a), zwei Schenkel (b), zwei Füße (c).","kopf|schenkel|fuß"],
+["An den Bindungsstellen liegen die Füße oben, die Schenkel unten. Welche Maschenart?","Linke Masche.","linke|links"],
+["Eine Probe hat sich kreuzende Füße, eine nicht. Welche Maschenarten?","Sich kreuzende Füße = geschlossene Masche, nicht kreuzende Füße = offene Masche.","geschlossen|offen"],
+["Ein Gewirk wird zuerst in Quer-, dann in Längsrichtung untersucht. Welche Anordnungen erkennst du?","Quer: Maschenreihen (nebeneinander). Längs: Maschenstäbchen (übereinander).","reihe|stäbchen"],
+["Eine Warenprobe zeigt auf beiden Seiten nur rechte Maschen. Warenart und Maschinen?","Rechts-Rechts-Ware, hergestellt auf doppelfonturigen Kettenwirkmaschinen wie Simplex oder Raschelmaschinen.","rr|rechts-rechts|doppelfontur|raschel|simplex"],
+["Fadenstrecken, die zwei benachbarte Maschen an ihren Füßen verbinden: Name und Haltewerkzeug?","Platinenmaschen, sie werden von den Platinen gehalten.","platine"],
+["Welche fünf Bindungselemente gibt es in der Kettenwirkerei?","Maschen, Henkel, Schüsse, Stehfäden und Flottungen.","masche|henkel|schuss|stehfaden|flottung"],
+["Was ist ein Schuss und welche Aufgabe hat er?","Eine Fadenstrecke in Querrichtung, die keine Maschen bildet. Sie verringert die Dehnung in Querrichtung.","quer|dehnung"],
+["Was ist eine Flottung und wodurch wird sie begrenzt?","Eine Fadenstrecke, die über Maschenreihen und Maschenstäbchen geht. Begrenzt durch Maschen, Henkel oder Schüsse.","maschen|henkel|schüsse"],
+["Was ist ein Henkel, wie viele Bindungsstellen hat er und wo ist er eingebunden?","Zusätzliche Fadenschleifen auf den Nadelschäften. Er hat zwei Bindungsstellen und hängt in den Füßen der nachfolgenden Maschenreihe.","zwei|fuß|füße|nachfolgend"],
+["Was ist ein Stehfaden, in welcher Richtung verläuft er und wodurch wird er gehalten?","Er verläuft in Längsrichtung zwischen zwei Maschenstäbchen und wird durch querlaufende Fäden anderer Bindungselemente gehalten.","längs|quer|gehalten"],
+["Ein Gewirk soll in Querrichtung weniger dehnbar sein. Welches Bindungselement?","Der Schuss, denn er verringert die Dehnung in Querrichtung.","schuss|dehnung"],
+["Eine Fadenstrecke erstreckt sich über mehrere Maschenreihen und Maschenstäbchen und wird durch Maschen begrenzt. Welches Element?","Die Flottung.","flottung"],
+["Welche drei Bindungselemente eignen sich für gröbere Garne und warum?","Henkel, Schuss und Stehfaden, denn sie werden nicht im Nadelkopf als Masche abgeschlagen.","henkel|schuss|stehfaden|gröber|nadelkopf"],
+["Vergleiche Schuss und Stehfaden in Verlaufsrichtung und Einbindung.","Der Schuss verläuft in Querrichtung und wird von Platinenmaschen gehalten. Der Stehfaden verläuft in Längsrichtung zwischen Maschenstäbchen und wird von querlaufenden Fäden gehalten.","quer|längs|gehalten|platine"],
+["Ein Lehrling behauptet, Henkel, Schüsse, Stehfäden und Flottungen bilden auch ohne Maschen eine Fläche. Richtig?","Nein. Sie können nur in Verbindung mit Maschen im textilen Flächengebilde auftreten.","nein|nicht|masche|verbindung|nur"]
+];
+
+// ---------- Zustand ----------
+let reihenfolge = [];
+let pos = 0;
+let punkte = 0;
+let aktuellerIndex = null;
+let geprüft = false;
+let aktuellesThema = "";
+let falsch = JSON.parse(localStorage.getItem("wirk_falsch") || "[]");
+
+const $ = id => document.getElementById(id);
+
+function zeige(id) {
+  document.querySelectorAll(".view").forEach(v => v.classList.remove("aktiv"));
+  $(id).classList.add("aktiv");
+}
+
+// ---------- Login ----------
+function anmelden() {
+  const b = $("benutzer").value.trim();
+  const p = $("passwort").value;
+  if (b === LOGIN_BENUTZER && p === LOGIN_PASSWORT) {
+    sessionStorage.setItem("eingeloggt", "1");
+    $("loginFehler").textContent = "";
+    $("passwort").value = "";
+    zeigeMenu();
+  } else {
+    $("loginFehler").textContent = "Benutzername oder Passwort falsch.";
+  }
+}
+
+function abmelden() {
+  sessionStorage.removeItem("eingeloggt");
+  zeige("login");
+}
+
+// ---------- Menü ----------
+function zeigeMenu() {
+  const liste = $("themenListe");
+  liste.innerHTML = "";
+  THEMEN.forEach((t, i) => {
+    const anzahl = t.bis - t.von + 1;
+    const btn = document.createElement("button");
+    btn.className = "thema";
+    btn.innerHTML = "<b>" + t.name + "</b><small>" + anzahl + " Fragen</small>";
+    btn.onclick = () => starteQuiz(i);
+    liste.appendChild(btn);
+  });
+  $("btnFehler").textContent = "Nur Fehler wiederholen (" + falsch.length + ")";
+  $("btnFehler").disabled = falsch.length === 0;
+  zeige("menu");
+}
+
+// ---------- Quiz ----------
+function starteQuiz(auswahl) {
+  // auswahl: Zahl = Thema, "alle" oder "fehler"
+  let idx = [];
+  if (auswahl === "alle") {
+    aktuellesThema = "Alle Fragen";
+    idx = DATEN.map((_, i) => i);
+  } else if (auswahl === "fehler") {
+    aktuellesThema = "Nur Fehler";
+    idx = [...falsch];
+  } else {
+    aktuellesThema = THEMEN[auswahl].name;
+    for (let i = THEMEN[auswahl].von; i <= THEMEN[auswahl].bis; i++) idx.push(i);
+  }
+  idx.sort(() => Math.random() - 0.5);
+  reihenfolge = idx;
+  pos = 0;
+  punkte = 0;
+  zeige("quiz");
+  zeigeFrage();
+}
+
+function zeigeFrage() {
+  $("antwort").style.display = "";
+  $("antwort").value = "";
+  $("feedback").style.display = "none";
+  $("feedback").className = "feedback";
+  $("feedback").removeAttribute("style");
+  $("ende").classList.remove("aktiv");
+  $("btnPruefen").disabled = false;
+  $("btnTipp").disabled = false;
+  $("btnWeiter").disabled = true;
+  geprüft = false;
+
+  if (reihenfolge.length === 0) {
+    $("frage").textContent = "Keine Fragen in dieser Auswahl. Super, alles richtig!";
+    $("antwort").style.display = "none";
+    ["btnPruefen","btnTipp","btnWeiter"].forEach(b => $(b).disabled = true);
+    $("zaehler").textContent = aktuellesThema;
+    $("punkte").textContent = "";
+    return;
+  }
+
+  if (pos >= reihenfolge.length) {
+    $("frage").textContent = "";
+    $("antwort").style.display = "none";
+    ["btnPruefen","btnTipp","btnWeiter"].forEach(b => $(b).disabled = true);
+    $("ende").innerHTML = "<h2>Fertig!</h2><p>Ergebnis: <b>" + punkte + " von " + reihenfolge.length + "</b> richtig.</p>" +
+      "<button id='btnNochmal'>Nochmal dieses Thema</button> <button class='sek' id='btnZurueck2'>Zur Auswahl</button>";
+    $("ende").classList.add("aktiv");
+    $("zaehler").textContent = aktuellesThema;
+    $("punkte").textContent = "";
+    $("btnNochmal").onclick = () => starteQuiz(aktuellesThemaIndex());
+    $("btnZurueck2").onclick = zeigeMenu;
+    return;
+  }
+
+  aktuellerIndex = reihenfolge[pos];
+  $("frage").textContent = DATEN[aktuellerIndex][0];
+  $("zaehler").textContent = aktuellesThema + " · Frage " + (pos + 1) + " von " + reihenfolge.length;
+  $("punkte").textContent = "Punkte: " + punkte;
+  $("antwort").focus();
+}
+
+function aktuellesThemaIndex() {
+  const i = THEMEN.findIndex(t => t.name === aktuellesThema);
+  return i >= 0 ? i : "alle";
+}
+
+function normal(s) {
+  return s.toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+function prüfen() {
+  if (geprüft || aktuellerIndex === null) return;
+  const eintrag = DATEN[aktuellerIndex];
+  const stichwörter = eintrag[2].split("|");
+  const eingabe = normal($("antwort").value);
+  const treffer = stichwörter.filter(w => eingabe.includes(w));
+  const fehlend = stichwörter.filter(w => !eingabe.includes(w));
+  const gut = treffer.length / stichwörter.length >= 0.5 && eingabe.length > 0;
+
+  geprüft = true;
+  if (gut) punkte++;
+  if (gut) {
+    falsch = falsch.filter(i => i !== aktuellerIndex);
+  } else if (!falsch.includes(aktuellerIndex)) {
+    falsch.push(aktuellerIndex);
+  }
+  localStorage.setItem("wirk_falsch", JSON.stringify(falsch));
+
+  const fb = $("feedback");
+  fb.className = "feedback " + (gut ? "gut" : "schlecht");
+  fb.innerHTML =
+    "<b>" + (gut ? "Richtig!" : "Noch nicht ganz.") + "</b>" +
+    "<div style='margin-top:8px'><b>Musterlösung:</b> " + eintrag[1] + "</div>" +
+    (fehlend.length && !gut ? "<div>Fehlende Stichwörter: " + fehlend.join(", ") + "</div>" : "") +
+    "<div style='margin-top:8px'><button class='sek' id='btnHatteRecht'>Ich hatte trotzdem recht</button></div>";
+  fb.style.display = "block";
+  $("btnHatteRecht").onclick = () => {
+    if (!gut) {
+      punkte++;
+      falsch = falsch.filter(i => i !== aktuellerIndex);
+      localStorage.setItem("wirk_falsch", JSON.stringify(falsch));
+      fb.className = "feedback gut";
+      fb.querySelector("b").textContent = "Gut, gezählt!";
+      $("btnHatteRecht").remove();
+      $("punkte").textContent = "Punkte: " + punkte;
+    }
+  };
+  $("punkte").textContent = "Punkte: " + punkte;
+  $("btnPruefen").disabled = true;
+  $("btnTipp").disabled = true;
+  $("btnWeiter").disabled = false;
+  $("btnWeiter").focus();
+}
+
+function tipp() {
+  if (aktuellerIndex === null || geprüft) return;
+  const wörter = DATEN[aktuellerIndex][1].split(" ");
+  const fb = $("feedback");
+  fb.className = "feedback tipp";
+  fb.innerHTML = "<b>Tipp:</b> " + wörter.slice(0, 3).join(" ") + " ...";
+  fb.style.display = "block";
+}
+
+function weiter() {
+  pos++;
+  zeigeFrage();
+}
+
+// ---------- Ereignisse ----------
+$("btnLogin").onclick = anmelden;
+$("passwort").addEventListener("keydown", e => { if (e.key === "Enter") anmelden(); });
+$("benutzer").addEventListener("keydown", e => { if (e.key === "Enter") $("passwort").focus(); });
+$("btnAbmelden").onclick = abmelden;
+$("btnAlle").onclick = () => starteQuiz("alle");
+$("btnFehler").onclick = () => starteQuiz("fehler");
+$("btnZurueck").onclick = zeigeMenu;
+$("btnPruefen").onclick = prüfen;
+$("btnTipp").onclick = tipp;
+$("btnWeiter").onclick = weiter;
+
+$("antwort").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.shiftKey) {
+    e.preventDefault();
+    if (!geprüft) prüfen(); else weiter();
+  }
+});
+
+// Login bleibt im Tab erhalten, bis "Abmelden" gedrückt wird
+if (sessionStorage.getItem("eingeloggt") === "1") {
+  zeigeMenu();
+} else {
+  zeige("login");
+}
+</script>
+</body>
+</html>
